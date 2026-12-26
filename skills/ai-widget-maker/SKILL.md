@@ -1,48 +1,50 @@
 ---
 name: ai-widget-maker
-description: Build and refine native iPhone Home Screen widgets for the AI Widget Maker iOS app using its remote MCP server. Returns a one-tap import link that opens directly inside the app.
+description: Build and refine native iPhone & iPad Home Screen widgets (Small, Medium, Large, Extra Large) for the AI Widget Maker iOS app using its remote Widget Engine v2 MCP server. Renders an interactive live preview card in chat and returns a one-tap Universal Link that opens directly inside the app.
 ---
 
-# AI Widget Maker
+# AI Widget Maker (Widget Engine v2 · `format: 2`)
 
-Use the `ai-widget-maker` MCP server (`https://aiwidgetmaker.app/mcp`) whenever the user wants to design, generate, customize, or iterate on an iPhone Home Screen widget.
+Use the `ai-widget-maker` MCP server (`https://aiwidgetmaker.app/mcp`) whenever the user wants to design, generate, customize, or iterate on an iPhone or iPad Home Screen widget.
 
 ## Workflow
 
-1. **Always call `get_widget_schema` first** in a conversation before generating a widget spec. Pay close attention to `layouts`, `slots`, `computedOps`, `sizeProfiles` (aspect ratios and usable space), node types, curated themes, and example widgets.
-2. **Design a high-craft declarative widget spec (`schemaVersion: 1`):**
-   - Prefer a **designer layout shell** (`layout` + `slots`) for balanced Apple-grade spacing and automatic Small/Medium/Large reflow:
-     - `heroMetric`, `splitRing`, `chartCard`, `checklistCard`, `countdownHero` with `slots: { header?, primary?, secondary?, actions?, footer? }`.
-     - When using a non-`custom` `layout` + non-empty `slots`, `rootNode` may be omitted.
-     - Use `layout: "custom"` (or omit `layout`) with `rootNode` only for bespoke multi-panel boards (e.g., transit delays).
-   - Use **`computed`** (max 12) for live derived values (`add`, `sub`, `mul`, `div`, `min`, `max`, `round`, `coalesce`, `concat`, `if`, `length`, `countWhere`) so every tap updates remaining counts, percentages, and status labels automatically.
-   - Match widget size to aspect ratio:
-     - `small` (`1:1`, `170×170`, `~146×146pt` usable, ≤ 3 rows): single metric, countdown, or ring only (avoid `quickAddRow`, `checklist`, `bulletList`).
-     - `medium` (`2.1:1`, `360×170`, `~332×142pt` usable — wide & SHORT): split hero metric left + ring/chart right + optional 1 short button row.
-     - `large` (`1:1`, `360×360`, `~328×328pt` usable): MUST include 2 clear bands (e.g., hero tracker + 7-day `barChart`, `sparkline`, `checklist`, `heatmap`, or `weekStrip`). Otherwise default to `medium`.
-   - Zero filler or instructional copy (never write *"Tap to…"*, *"Track your…"*, or *"Starts at zero…"*), and never repeat the same goal in both a badge and subtitle.
-   - Use realistic mid-progress sample data (`~55–75%` filled) in `initial_snapshot_json` unless the user explicitly asks to start at zero.
-   - Keep `quickAddRow` to ≤ 3 short amounts, include an `Undo` pill (`undoCounter`) on interactive counters, and pick high-contrast accents against the theme background.
-   - Keep `title` under 32 characters, tree depth <= 6, total nodes <= 40, and text size >= 11pt.
-   - For `openURL` actions, use `https://` URLs only and list every host in `allowedDomains`.
-3. **Call `create_widget`** with `spec_json`, optional `title`, and optional `initial_snapshot_json`.
-   - If the tool returns `isError: true`, read every error message in `errors`, fix the spec, and call `create_widget` again before replying.
-   - If the tool returns `design_warnings` (non-empty), call `update_widget` **once** with the saved `id` and `edit_token` to fix those layout/copy issues before presenting the final link to the user.
+1. **Always call `get_widget_schema` first** before generating a widget spec.
+   - Tip: pass `{"include_json_schema": false}` for a fast, compact ~35 KB response containing the full `format: 2` node/action catalog, themes, 11 fonts, 276 semantic icons, live iOS source manifests, rules, and golden examples (fetch `include_json_schema: true` only when you need raw JSON Schema details).
+2. **Design a high-craft Widget Engine v2 spec (`format: 2`):**
+   - Top-level fields: `format: 2`, `title` (<= 32 chars), `family` (`"small"` | `"medium"` | `"large"` | `"extraLarge"`), `style`, `state[]`, optional `derived[]`, optional `sources[]`, `layout`, and optional Lock Screen `accessory`.
+   - **Choose the right layout shell (`layout.shell` + `layout.slots`):**
+     - Prefer the 5 responsive designer shells so widgets reflow cleanly across `S` / `M` / `L` / `XL`: `heroMetric`, `splitRing`, `chartCard`, `checklistCard`, `countdownHero` (`slots: { header?, primary, secondary?, actions?, footer? }`).
+     - Use `shell: "stack"` (**only** `slots.primary` allowed) for custom multi-column `hStack` + `grid` dashboards (especially on `large` and `extraLarge`).
+   - **Match widget family to spatial budget:**
+     - `small` (`158×158pt`, <= 9 non-spacer/divider nodes, <= 3 compact rows): concise single metric, countdown, or ring; never place `checklist`, `quickAddRow`, or dense multi-control rows in `small`.
+     - `medium` (`338×158pt` — wide & short): horizontal hero (`splitRing` or 2-3 compact bands).
+     - `large` (`338×345pt`): rich 2-band tracker combining hero metrics/controls with `barChart`, `sparkline`, `heatmap`, `checklist`, `weekStrip`, or `miniCalendar`.
+     - `extraLarge` (`715×345pt` iPad landscape board): multi-column `stack` dashboard (`hStack` of stretched `vStack` columns + `grid` tiles, charts, and controls).
+   - **Typed state & live derived math:**
+     - All widget data lives in `state[]` (`number`, `text`, `flag`, `choice`, `date`, `list`, `series`, `checklist`) and is interpolated in strings via `{key}` placeholders.
+     - Use `derived[]` (`add`, `sub`, `mul`, `div`, `min`, `max`, `round`, `abs`, `plural`, `coalesce`, `concat`, `if`, `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `and`, `or`, `not`, `exists`, `length`, `countDone`, `daysUntil`) so every interactive tap updates percentages, pluralized labels, and conditional `when` branches live.
+     - `daysUntil(date)` computes signed local calendar days (`> 0` future, `0` today, `< 0` past) and refreshes automatically at local midnight.
+   - **Visual craft, scenery & contrast:**
+     - Colors accept semantic tokens (`accent`, `muted`, `green`, `cyan`, `amber`, `coral`, etc.) or `#RRGGBB` hex codes; icons accept any of the 276 semantic icon names or any Apple SF Symbol prefixed with `sf:` (e.g. `sf:figure.run`).
+     - For edge-to-edge vector scenery (alpine ridges, waves, vinyl grooves, horizons), use `style.backdrop` (1..4 full-bleed `shape` / `path` / `image` layers anchored to `bottom`/`bottomLeading`/`bottomTrailing` or low opacity `<= 0.18` behind text).
+   - **Live iOS data sources & honest boundaries:**
+     - 5 live iOS sources in `sources[]`: `weather` (optional `place` param), `rss` (public `https://` `url`), `json` (public `https://` `url` + JSONPath `from.field` like `$.current.humidity`), `calendar`, and `reminders` (supports `confirmWrite` `"complete"`).
+     - Only bind `calendar` or `reminders` when the user explicitly asks about their calendar, meetings, schedule, or reminders. HealthKit (`health`) is disabled in v2.0 — build an honest manual tracker instead.
+     - Never attach mutating local controls (`stepper`, `increment`, `set`, `reset`, etc.) to a live `from`-bound scalar/list/series key; only include `refresh` when `sources[]` is non-empty.
+     - Because Apple WidgetKit forbids keyboard typing directly on the Home Screen, use `openApp: { target: "addItem", key: "<checklistOrListKey>" }` for adding items and `removeItem` (`mode: "completed" | "atIndex" | "last"`) for clearing items.
+3. **Call `create_widget`** with `spec_json` (and optional `state_json` with strict shape `{"values": {...}}`).
+   - If `isError: true` is returned, read every structured `[code] path: message (Hint: ...)` entry, fix the root cause, and retry `create_widget`.
+   - If `warnings` is non-empty (`low_contrast`, `backdrop_busy`, `large_sparse`, `extraLarge_sparse`, `layout_density`, `redundant_progress`, `unknown_prop`), call `update_widget` once with the returned `id` and `edit_token` to polish them before sharing the final link.
 4. **Present the result clearly:**
-   - Display the returned `import_url` (`https://aiwidgetmaker.app/open/<id>`) prominently as a clickable link so the user can tap it on iPhone to open straight into AI Widget Maker.
-   - Briefly mention that the link stays active for 24 hours (and once imported, lives permanently on their iPhone).
-   - Keep the returned `id` and `edit_token` in conversation context for follow-up refinements.
-5. **For follow-up edits in the same chat**, call `update_widget` with the saved `id`, `edit_token`, and updated `spec_json`.
-   - This keeps the **exact same** `import_url` and resets the 24-hour timer.
-   - If the user omits snapshot changes, `update_widget` preserves the previous preview snapshot automatically.
-   - Re-share the same link and let the user know tapping it updates their existing widget in place.
-6. **If a user asks to edit an existing widget by ID** (from the app's "Edit with ChatGPT / Claude" button, giving `id` and `edit_token`):
-   - Call `get_widget` with that `id` to load its current `spec` and `initialSnapshot`.
-   - Apply the user's requested changes (calling `get_widget_schema` if you need node references).
-   - Call `update_widget` with the same `id` and `edit_token` so tapping the returned link updates their original widget in place.
+   - Share the returned `import_url` (`https://aiwidgetmaker.app/open/<id>`) as a prominent clickable link so the user can tap it on iPhone or iPad to import into AI Widget Maker (and preview/customize it live across `S` / `M` / `L` / `XL` and `Default` / `Dark` / `Tinted` surfaces right inside chat or the browser).
+   - Note that temporary share links stay active for **7 days**, and once imported into AI Widget Maker, the widget lives permanently on their device.
+   - Retain `id` and `edit_token` in conversation context (never expose `edit_token` to the user) so follow-up tweaks call `update_widget` on the **same** link.
+5. **For follow-up edits or editing an existing widget ID:**
+   - Call `get_widget` if you need to load an existing widget's `spec` and current `state` (including any interactive slider/checklist adjustments the user saved in the preview card), then call `update_widget` with `id` + `edit_token`.
 
 ## Guidelines
 
-- Never ask users for API keys — this server requires zero login and zero API keys.
+- Zero login and zero API keys required — never ask users for credentials.
 - Never include executable code, scripts, or HTML inside widget specs.
-- Keep user-facing explanations friendly and concise (avoid internal schema jargon unless the user asks for it).
+- Keep user-facing replies friendly and concise without dumping raw schema jargon unless asked.
